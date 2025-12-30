@@ -20,6 +20,8 @@ import json
 import logging
 import socket
 import struct
+import os
+import requests
 from datetime import datetime
 from collections import defaultdict
 
@@ -42,20 +44,19 @@ class FogAnomalyController(app_manager.RyuApp):
         self.datapaths = {}
         self.flow_stats = defaultdict(dict)
         self.blocked_flows = set()
-        self.fog_nodes = ['10.0.0.10', '10.0.0.11']  # Fog node IPs
-        self.fog_socket = None
+        self.fog_api_url = os.getenv('FOG_API_URL', 'http://localhost:8000')
+        self.blocked_flows_count = 0
         self.monitor_thread = None
         self.log_file = 'logs/controller.log'
         self.mac_to_port = {}  # Initialize MAC learning table
         
         # Initialize logging directory
-        import os
         os.makedirs('logs', exist_ok=True)
         
         # Start monitoring thread
         self.monitor_thread = hub.spawn(self._monitor_flows)
         
-        logger.info("Fog Anomaly Controller initialized")
+        logger.info(f"Fog Anomaly Controller initialized (Fog API: {self.fog_api_url})")
     
     @set_ev_cls(ofp_event.EventOFPSwitchFeatures, CONFIG_DISPATCHER)
     def switch_features_handler(self, ev):
@@ -246,19 +247,99 @@ class FogAnomalyController(app_manager.RyuApp):
         # Add drop flow with high priority
         self.add_flow(datapath, 100, match, actions, hard_timeout=300)
         
-        logger.warning(f"Blocked flow: {match_dict}")
+        self.blocked_flows_count += 1
+        logger.warning(f"Blocked flow: {match_dict} (Total blocked: {self.blocked_flows_count})")
         self._log_event('block', match_dict)
     
     def _send_to_fog_node(self, stat):
-        """Send statistics to Fog nodes for analysis"""
-        # In a real implementation, this would send data via socket/API
-        # For simulation, we'll log it
-        log_entry = {
-            'timestamp': datetime.now().isoformat(),
-            'type': 'flow_stat',
-            'data': stat
-        }
-        self._log_event('flow_stat', stat)
+        """Send statistics to Fog API for analysis"""
+        try:
+            # Extract features from flow statistics
+            features = self._extract_features_from_flow(stat)
+            
+            # Send to Fog API for prediction
+            try:
+                response = requests.post(
+                    f"{self.fog_api_url}/predict",
+                    json={"features": features.tolist()},
+                    timeout=1.0
+                )
+                
+                if response.status_code == 200:
+                    result = response.json()
+                    if result.get('is_anomaly') and result.get('anomaly_score', 0) > 0.7:
+                        # Anomaly detected - block flow
+                        logger.warning(f"Anomaly detected! Score: {result.get('anomaly_score')}")
+                        # Flow blocking is handled in _analyze_and_notify_fog
+                        
+            except requests.exceptions.RequestException as e:
+                logger.debug(f"Could not reach Fog API: {e}")
+                
+        except Exception as e:
+            logger.error(f"Error sending to Fog API: {e}")
+    
+    def _extract_features_from_flow(self, stat):
+        """Extract 21-dimensional feature vector from flow statistics"""
+        import numpy as np
+        
+        # Extract basic features
+        packet_count = stat.get('packet_count', 0)
+        byte_count = stat.get('byte_count', 0)
+        duration = stat.get('duration_sec', 0) + stat.get('duration_nsec', 0) / 1e9
+        
+        # Calculate rates
+        packet_rate = packet_count / max(duration, 1.0)
+        byte_rate = byte_count / max(duration, 1.0)
+        
+        # Protocol ratios (simplified - would need packet inspection)
+        tcp_ratio = 0.5
+        udp_ratio = 0.3
+        icmp_ratio = 0.1
+        other_ratio = 0.1
+        
+        # Flow features
+        num_flows = 1
+        avg_flow_duration = duration
+        max_flow_duration = duration
+        avg_packets_per_flow = packet_count
+        max_packets_per_flow = packet_count
+        
+        # Connection features
+        unique_sources = 1
+        unique_destinations = 1
+        unique_connections = 1
+        connection_diversity = 1.0
+        
+        # Packet size features (estimated)
+        avg_packet_size = byte_count / max(packet_count, 1)
+        min_packet_size = 64
+        max_packet_size = 1500
+        std_packet_size = 100
+        
+        # Return 21-dimensional feature vector
+        return np.array([
+            packet_count,
+            packet_rate,
+            byte_count,
+            byte_rate,
+            tcp_ratio,
+            udp_ratio,
+            icmp_ratio,
+            other_ratio,
+            num_flows,
+            avg_flow_duration,
+            max_flow_duration,
+            avg_packets_per_flow,
+            max_packets_per_flow,
+            unique_sources,
+            unique_destinations,
+            unique_connections,
+            connection_diversity,
+            avg_packet_size,
+            min_packet_size,
+            max_packet_size,
+            std_packet_size,
+        ])
     
     def _log_event(self, event_type, data):
         """Log events to file"""

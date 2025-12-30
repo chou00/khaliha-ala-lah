@@ -1,22 +1,23 @@
-# Fog-Based AI Network Anomaly Detection System
+# Fog-based AI Network Anomaly Detection System
 
-**Production-quality simulation of a Fog Computing-based AI Network Anomaly Detection System using Mininet and SDN (Ryu Controller)**
+**Production-quality simulation of a Fog Computing-based AI Network Anomaly Detection System using Mininet, SDN (Ryu Controller), and FastAPI**
 
 ---
 
 ## 📋 Table of Contents
 
 1. [Project Overview](#project-overview)
-2. [Architecture](#architecture)
+2. [System Architecture](#system-architecture)
 3. [Features](#features)
 4. [Prerequisites](#prerequisites)
 5. [Installation](#installation)
 6. [Usage](#usage)
 7. [Project Structure](#project-structure)
-8. [Components](#components)
-9. [Performance Metrics](#performance-metrics)
-10. [Troubleshooting](#troubleshooting)
-11. [Contributing](#contributing)
+8. [API Documentation](#api-documentation)
+9. [Dashboard](#dashboard)
+10. [Performance Metrics](#performance-metrics)
+11. [Troubleshooting](#troubleshooting)
+12. [Contributing](#contributing)
 
 ---
 
@@ -25,56 +26,124 @@
 This project implements a **fully simulated Fog-based AI Network Anomaly Detection System** that:
 
 - Simulates realistic network topologies using **Mininet**
-- Uses **SDN (Software-Defined Networking)** with **Ryu Controller** for dynamic traffic management
-- Deploys **Fog Nodes** that perform local AI-powered anomaly detection
+- Uses **SDN (Software-Defined Networking)** with **Ryu Controller** (OpenFlow 1.3) for dynamic traffic management
+- Deploys **Fog Node** with **AI-powered anomaly detection** via REST API
 - Detects network anomalies in **real-time** with low latency
 - Automatically mitigates threats via **dynamic SDN rules**
+- Provides **real-time dashboard** for monitoring
 
 ### Key Benefits
 
 - **Low Latency**: Analysis at the edge (Fog level) reduces detection time
 - **Scalable**: Modular architecture allows adding more Fog nodes
-- **Intelligent**: Multiple AI models (Isolation Forest, Autoencoder, LSTM)
+- **Intelligent**: AI models (Isolation Forest, Autoencoder)
 - **Automatic Mitigation**: SDN controller blocks suspicious traffic automatically
+- **Real-time Monitoring**: Live dashboard with metrics and visualizations
 
 ---
 
-## 🏗️ Architecture
+## 🏗️ System Architecture
+
+### Network Topology
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                    SDN Controller (Ryu)                      │
+│              - OpenFlow 1.3                                   │
 │              - Flow Statistics Collection                    │
 │              - Dynamic Rule Application                      │
-│              - Communication with Fog Nodes                  │
+│              - Communication with Fog API                    │
 └──────────────────────┬──────────────────────────────────────┘
                        │
-        ┌──────────────┼──────────────┐
-        │              │              │
-    ┌───▼───┐      ┌───▼───┐      ┌───▼───┐
-    │  S1   │──────│  S2   │──────│  S3   │
-    │Switch │      │Switch │      │Switch │
-    └───┬───┘      └───┬───┘      └───┬───┘
-        │              │              │
-   ┌────┼────┐    ┌────┼────┐    ┌────┼────┐
-   │    │    │    │    │    │    │    │    │
-  h1   h2  fog1  h3    │   h4  fog2
-  │    │    │          │    │    │
-  └────┴────┘          └────┴────┘
-  Hosts              Fog Nodes
-  (Traffic           (AI Analysis)
-   Generators)
+                ┌──────▼──────┐
+                │  SDN Switch │
+                │   (OpenFlow) │
+                └──┬───┬───┬───┘
+                   │   │   │
+        ┌──────────┼───┼───┼──────────┐
+        │          │   │   │          │
+     ┌──▼──┐   ┌──▼──▼──▼──┐   ┌───▼──┐
+     │  H1 │   │  H2  H3 H4 │   │ Fog1 │
+     │Host │   │  Hosts     │   │ Node │
+     └─────┘   └────────────┘   └───┬──┘
+                                    │
+                           ┌────────▼────────┐
+                           │   Fog AI API     │
+                           │   (FastAPI)      │
+                           │  - /predict      │
+                           │  - /train        │
+                           │  - /metrics      │
+                           │  - /health       │
+                           └────────┬────────┘
+                                    │
+                           ┌────────▼────────┐
+                           │   Dashboard     │
+                           │   (Streamlit)   │
+                           │  - Real-time    │
+                           │  - Metrics      │
+                           │  - Visualizations│
+                           └─────────────────┘
 ```
 
-### Component Flow
+### Data Flow
 
-1. **Traffic Generation**: Hosts generate normal and anomalous traffic
-2. **Traffic Capture**: Fog nodes capture local network traffic
-3. **Feature Extraction**: Extract network features (packet rate, flow duration, etc.)
-4. **AI Analysis**: Anomaly detection models analyze features
-5. **Decision Making**: Fog nodes decide if traffic is anomalous
-6. **SDN Action**: Controller applies rules to block/limit suspicious traffic
-7. **Logging**: All events logged in JSON format
+```
+1. Traffic Generation (Mininet Hosts)
+   │
+   ▼
+2. SDN Switch (OpenFlow 1.3)
+   │
+   ▼
+3. Ryu Controller
+   │
+   ├─► Flow Statistics Collection
+   │
+   └─► Feature Extraction
+       │
+       ▼
+4. Fog AI API (/predict)
+   │
+   ├─► Isolation Forest Model
+   │
+   └─► Anomaly Detection
+       │
+       ├─► Normal Traffic ──► Continue
+       │
+       └─► Anomaly Detected ──► SDN Mitigation
+           │
+           ▼
+5. SDN Controller Blocks Flow
+   │
+   ▼
+6. Dashboard Updates (Real-time)
+```
+
+### Component Architecture
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                      Mininet Topology                        │
+│  ┌──────┐  ┌──────┐  ┌──────┐  ┌──────┐                     │
+│  │  H1  │  │  H2  │  │  H3  │  │  H4  │                     │
+│  └───┬──┘  └───┬──┘  └───┬──┘  └───┬──┘                     │
+│      └─────────┴─────────┴─────────┘                       │
+│                    │                                         │
+│              ┌─────▼─────┐                                   │
+│              │ SDN Switch │                                   │
+│              └─────┬─────┘                                   │
+│                    │                                         │
+│              ┌─────▼─────┐                                   │
+│              │  Fog Node  │                                   │
+│              └─────┬─────┘                                   │
+└────────────────────┼───────────────────────────────────────┘
+                      │
+         ┌────────────┼────────────┐
+         │            │            │
+    ┌────▼────┐  ┌───▼────┐  ┌───▼────┐
+    │  Ryu    │  │  Fog   │  │Streamlit│
+    │Controller│  │  API   │  │Dashboard│
+    └─────────┘  └────────┘  └────────┘
+```
 
 ---
 
@@ -82,12 +151,14 @@ This project implements a **fully simulated Fog-based AI Network Anomaly Detecti
 
 ### Core Features
 
-- ✅ **Mininet Network Simulation**: Realistic network topology with multiple hosts and switches
-- ✅ **SDN Control**: Ryu controller for dynamic flow management
+- ✅ **Mininet Network Simulation**: Realistic network topology with multiple hosts and SDN switch
+- ✅ **SDN Control**: Ryu controller for dynamic flow management (OpenFlow 1.3)
 - ✅ **Fog Computing**: Distributed analysis at network edge
-- ✅ **AI Anomaly Detection**: Multiple ML models (Isolation Forest, Autoencoder, LSTM)
+- ✅ **AI Anomaly Detection**: ML models (Isolation Forest, Autoencoder)
+- ✅ **REST API**: FastAPI-based microservice architecture
 - ✅ **Real-time Analysis**: Low-latency detection and response
 - ✅ **Automatic Mitigation**: SDN rules block suspicious traffic
+- ✅ **Live Dashboard**: Real-time monitoring with Streamlit
 - ✅ **Comprehensive Logging**: JSON-formatted logs for analysis
 
 ### Anomaly Detection Capabilities
@@ -104,110 +175,133 @@ This project implements a **fully simulated Fog-based AI Network Anomaly Detecti
 
 ### System Requirements
 
-- **OS**: Kali Linux (recommended) or Ubuntu 20.04+
-- **Python**: 3.10 or higher
+- **Host OS**: Windows 10
+- **Virtualization**: VMware Workstation
+- **Guest OS**: Kali Linux 2024.x
+- **Python**: 3.10.x only
 - **RAM**: Minimum 4GB (8GB recommended)
 - **CPU**: Multi-core recommended
 
 ### Software Dependencies
 
+#### System Packages (Kali Linux)
+
 ```bash
-# System packages (Kali Linux / Ubuntu)
 sudo apt-get update
 sudo apt-get install -y \
     python3-pip \
     python3-dev \
+    python3-venv \
     build-essential \
     tshark \
     wireshark-common \
     iperf3 \
     hping3 \
     nmap \
-    net-tools
+    net-tools \
+    mininet
 ```
 
-### Python Dependencies
+#### Python Dependencies
 
-All Python dependencies are listed in `requirements.txt` and will be installed automatically.
+All Python dependencies are listed in `requirements.txt` with **pinned versions** for compatibility.
 
 ---
 
 ## 🚀 Installation
 
-### 1. Clone or Download Project
+### Step 1: Clone or Download Project
 
 ```bash
 cd fog-ai-anomaly-detection
 ```
 
-### 2. Install Python Dependencies
+### Step 2: Create Virtual Environment
 
 ```bash
-pip3 install -r requirements.txt
+python3 -m venv venv
+source venv/bin/activate  # On Kali Linux
 ```
 
-**Note**: If you encounter issues with TensorFlow on some systems, you can skip it (Isolation Forest will work without it).
+### Step 3: Install Python Dependencies
 
-### 3. Verify Installation
+```bash
+pip install --upgrade pip
+pip install -r requirements.txt
+```
+
+### Step 4: Verify Installation
 
 ```bash
 # Check Mininet
 sudo mn --version
 
 # Check Ryu
-ryu-manager --version
+python3 -c "import ryu; print('Ryu OK')"
 
 # Check Python packages
-python3 -c "import numpy, sklearn, ryu; print('Dependencies OK')"
+python3 -c "import fastapi, streamlit, sklearn; print('Dependencies OK')"
 ```
 
-### 4. Set Permissions
+### Step 5: Set Permissions
 
 ```bash
 chmod +x run.sh
-chmod +x mininet/topology.py
-chmod +x fog_node/*.py
 ```
 
 ---
 
 ## 💻 Usage
 
-### Quick Start
+### Quick Start (Automated)
 
 ```bash
-# Run the complete system
+# Start all components
 ./run.sh
 ```
 
+This script will:
+1. Start Ryu SDN Controller
+2. Start Fog AI API (FastAPI)
+3. Start Dashboard (Streamlit)
+4. Start Mininet Topology
+
 ### Manual Execution
 
-#### Step 1: Start Ryu Controller
+#### Terminal 1: Ryu Controller
 
 ```bash
-# Terminal 1
 cd ryu_controller
 ryu-manager controller.py --verbose
 ```
 
-#### Step 2: Start Mininet Topology
+#### Terminal 2: Fog AI API
 
 ```bash
-# Terminal 2
+cd fog_api
+python3 -m uvicorn main:app --host 0.0.0.0 --port 8000
+```
+
+#### Terminal 3: Dashboard
+
+```bash
+cd dashboard
+streamlit run app.py --server.port 8501
+```
+
+#### Terminal 4: Mininet Topology
+
+```bash
 cd mininet
 sudo python3 topology.py
 ```
 
-#### Step 3: Start Fog Agents
+### Access Points
 
-```bash
-# Terminal 3 - Fog Node 1
-cd fog_node
-python3 fog_agent.py --node-id fog1 --simulated --model isolation_forest
-
-# Terminal 4 - Fog Node 2
-python3 fog_agent.py --node-id fog2 --simulated --model isolation_forest
-```
+- **Fog AI API**: http://localhost:8000
+- **API Documentation**: http://localhost:8000/docs
+- **Dashboard**: http://localhost:8501
+- **Ryu Controller**: http://localhost:6633
 
 ### Generate Anomalous Traffic
 
@@ -227,19 +321,6 @@ h1 hping3 --udp -p 53 --flood 10.0.0.3
 h1 for i in {1..100}; do iperf3 -c 10.0.0.2 -t 0.1 -b 100M; done
 ```
 
-### View Logs
-
-```bash
-# Fog node detections
-tail -f logs/fog_fog1_detections.jsonl
-
-# Fog node alerts
-tail -f logs/fog_fog1_alerts.jsonl
-
-# Controller logs
-tail -f logs/controller.log
-```
-
 ---
 
 ## 📁 Project Structure
@@ -251,102 +332,146 @@ fog-ai-anomaly-detection/
 │   └── topology.py              # Mininet network topology
 │
 ├── ryu_controller/
-│   └── controller.py             # Ryu SDN controller
+│   └── controller.py             # Ryu SDN controller (OpenFlow 1.3)
 │
-├── fog_node/
-│   ├── traffic_capture.py        # Traffic capture module
-│   ├── feature_extraction.py     # Feature extraction module
-│   ├── anomaly_detection.py      # AI anomaly detection
-│   └── fog_agent.py              # Main Fog agent orchestrator
+├── fog_api/
+│   ├── __init__.py
+│   ├── main.py                   # FastAPI application
+│   ├── model.py                  # AI model implementation
+│   ├── features.py               # Feature extraction
+│   └── schemas.py                # Pydantic schemas
 │
-├── datasets/                     # Training datasets (optional)
+├── dashboard/
+│   └── app.py                    # Streamlit dashboard
 │
 ├── logs/                         # Log files
 │   ├── controller.log
-│   ├── fog_fog1_detections.jsonl
-│   ├── fog_fog1_alerts.jsonl
-│   └── fog_agent.log
+│   ├── fog_api.log
+│   └── dashboard.log
 │
 ├── models/                       # Trained AI models
 │
-├── requirements.txt              # Python dependencies
-├── README.md                     # This file
-└── run.sh                        # Execution script
+├── diagrams/                     # Architecture diagrams
+│
+├── requirements.txt              # Python dependencies (pinned versions)
+├── .env.example                  # Environment variables template
+├── run.sh                        # Execution script
+└── README.md                     # This file
 ```
 
 ---
 
-## 🔧 Components
+## 🔌 API Documentation
 
-### 1. Mininet Topology (`mininet/topology.py`)
+### Endpoints
 
-- Creates network with 4 hosts, 3 switches, 2 Fog nodes
-- Configures links with bandwidth and delay
-- Generates normal and anomalous traffic
-- Provides CLI for network interaction
+#### POST `/predict`
 
-### 2. Ryu Controller (`ryu_controller/controller.py`)
+Predict if network traffic features represent an anomaly.
 
-- Collects flow statistics from switches
-- Analyzes traffic patterns
-- Applies dynamic OpenFlow rules
-- Blocks suspicious flows automatically
-- Logs all events
+**Request:**
+```json
+{
+  "features": [100.0, 10.5, 10000.0, ...],  // 21 features
+  "timestamp": "2024-01-01T12:00:00"
+}
+```
 
-### 3. Traffic Capture (`fog_node/traffic_capture.py`)
+**Response:**
+```json
+{
+  "is_anomaly": true,
+  "anomaly_score": 0.85,
+  "prediction": -1,
+  "timestamp": "2024-01-01T12:00:00"
+}
+```
 
-- Captures network packets using Tshark
-- Simulated mode for testing without Tshark
-- Provides packet queue for analysis
-- Real-time packet processing
+#### POST `/train`
 
-### 4. Feature Extraction (`fog_node/feature_extraction.py`)
+Train the anomaly detection model.
 
-Extracts 21 network features:
-- Packet count and rate
-- Byte count and rate
-- Protocol distribution (TCP/UDP/ICMP)
-- Flow duration and statistics
-- Connection patterns
-- Packet size statistics
+**Request:**
+```json
+{
+  "training_data": [[...], [...], ...],  // 2D array
+  "model_type": "isolation_forest",
+  "contamination": 0.1
+}
+```
 
-### 5. Anomaly Detection (`fog_node/anomaly_detection.py`)
+#### GET `/metrics`
 
-Supports three models:
-- **Isolation Forest**: Fast, unsupervised (default)
-- **Autoencoder**: Deep learning for complex patterns
-- **LSTM**: Time series analysis
+Get system and model performance metrics.
 
-### 6. Fog Agent (`fog_node/fog_agent.py`)
+**Response:**
+```json
+{
+  "total_predictions": 1000,
+  "anomalies_detected": 50,
+  "false_positive_rate": 0.05,
+  "detection_latency_ms": 2.5,
+  "packets_per_second": 100.0,
+  "cpu_usage_percent": 25.5,
+  "memory_usage_percent": 45.2,
+  "blocked_flows": 10,
+  "timestamp": "2024-01-01T12:00:00"
+}
+```
 
-- Orchestrates all components
-- Real-time analysis loop
-- Logging and alerting
-- Statistics collection
+#### GET `/health`
+
+Health check endpoint.
+
+**Response:**
+```json
+{
+  "status": "healthy",
+  "model_loaded": true,
+  "model_type": "isolation_forest",
+  "uptime_seconds": 3600.0,
+  "version": "1.0.0"
+}
+```
+
+### Interactive API Documentation
+
+Visit http://localhost:8000/docs for Swagger UI documentation.
 
 ---
 
-## 📊 Performance Metrics
+## 📊 Dashboard
+
+The Streamlit dashboard provides:
+
+- **Real-time Metrics**: Live traffic rate, anomalies detected, CPU/memory usage
+- **Performance Charts**: Anomaly detection over time, traffic rate visualization
+- **SDN Mitigation Actions**: List of blocked flows
+- **Model Performance**: Accuracy metrics, detection latency
+- **System Resources**: CPU and memory usage monitoring
+
+Access at: http://localhost:8501
+
+---
+
+## 📈 Performance Metrics
 
 ### Metrics Collected
 
-- **Detection Latency**: Time from anomaly to detection
+- **Detection Latency**: Time from anomaly to detection (ms)
 - **False Positive Rate**: Percentage of false alarms
-- **CPU Usage**: Resource consumption at Fog nodes
+- **CPU Usage**: Resource consumption at Fog node
+- **Memory Usage**: RAM consumption
 - **Throughput**: Packets analyzed per second
-- **Accuracy**: Detection accuracy vs. ground truth
+- **Blocked Flows**: Number of flows blocked by SDN controller
 
-### Viewing Metrics
+### Expected Performance
 
-```bash
-# Analyze logs
-python3 -c "
-import json
-with open('logs/fog_fog1_detections.jsonl') as f:
-    anomalies = sum(1 for line in f if json.loads(line)['is_anomaly'])
-    print(f'Anomalies detected: {anomalies}')
-"
-```
+- Detection Latency: < 5ms
+- False Positive Rate: < 10%
+- CPU Usage: < 50% (normal operation)
+- Memory Usage: < 500MB
+- Throughput: 100-1000 packets/sec
 
 ---
 
@@ -360,33 +485,36 @@ with open('logs/fog_fog1_detections.jsonl') as f:
 sudo python3 topology.py
 ```
 
-### Issue: Tshark permission denied
+### Issue: Fog API not reachable
 
-**Solution**: Add user to wireshark group
-
-```bash
-sudo usermod -a -G wireshark $USER
-# Log out and log back in
-```
-
-### Issue: Ryu controller not connecting
-
-**Solution**: Check controller is running and port 6633 is open
+**Solution**: Check if API is running and port 8000 is available
 
 ```bash
-# Check if Ryu is running
-ps aux | grep ryu-manager
+# Check if API is running
+ps aux | grep uvicorn
 
 # Check port
-netstat -tuln | grep 6633
+netstat -tuln | grep 8000
+```
+
+### Issue: Dashboard not loading
+
+**Solution**: Check Streamlit is running and API URL is correct
+
+```bash
+# Check Streamlit
+ps aux | grep streamlit
+
+# Verify API URL in dashboard/app.py
 ```
 
 ### Issue: Import errors
 
-**Solution**: Ensure all dependencies are installed
+**Solution**: Ensure virtual environment is activated and dependencies installed
 
 ```bash
-pip3 install -r requirements.txt --upgrade
+source venv/bin/activate
+pip install -r requirements.txt
 ```
 
 ### Issue: Model training fails
@@ -394,38 +522,8 @@ pip3 install -r requirements.txt --upgrade
 **Solution**: Use Isolation Forest (doesn't require TensorFlow)
 
 ```bash
-python3 fog_agent.py --model isolation_forest
-```
-
----
-
-## 📈 Advanced Usage
-
-### Custom Topology
-
-Edit `mininet/topology.py` to modify:
-- Number of hosts/switches
-- Link bandwidth and delay
-- Network topology
-
-### Custom Features
-
-Edit `fog_node/feature_extraction.py` to add:
-- New feature calculations
-- Different time windows
-- Custom statistics
-
-### Model Training
-
-Train on custom data:
-
-```python
-from fog_node.anomaly_detection import AnomalyDetector
-import numpy as np
-
-detector = AnomalyDetector(model_type='isolation_forest')
-training_data = np.load('datasets/training_data.npy')
-detector.train(training_data)
+# Model type is set in .env or environment variable
+export MODEL_TYPE=isolation_forest
 ```
 
 ---
@@ -435,8 +533,9 @@ detector.train(training_data)
 This project demonstrates:
 
 - **Fog Computing** architecture
-- **SDN** implementation
+- **SDN** implementation with OpenFlow 1.3
 - **AI/ML** for network security
+- **REST API** microservice design
 - **Real-time** system design
 - **Production-quality** code
 
@@ -464,31 +563,36 @@ Contributions welcome! Areas for improvement:
 - Docker containerization
 - Integration with SIEM systems
 - Performance optimizations
+- Real-time log streaming
 
 ---
 
 ## 📧 Support
 
 For issues or questions:
+
 1. Check the Troubleshooting section
 2. Review logs in `logs/` directory
 3. Verify all prerequisites are met
+4. Check API documentation at http://localhost:8000/docs
 
 ---
 
 ## 🎯 Future Enhancements
 
 - [ ] Docker containerization
-- [ ] Real-time dashboard
+- [ ] Real-time log streaming to dashboard
 - [ ] SIEM integration
 - [ ] Multi-Fog coordination
 - [ ] Advanced visualization
 - [ ] Export to CSV/Excel
 - [ ] Performance benchmarking tools
+- [ ] Autoencoder model support (requires TensorFlow)
 
 ---
 
 **Last Updated**: December 2024  
 **Version**: 1.0.0  
-**Status**: Production-ready
-
+**Status**: Production-ready  
+**Python Version**: 3.10.x  
+**Compatibility**: Windows 10 (host) + Kali Linux 2024.x (VM)

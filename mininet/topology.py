@@ -48,39 +48,31 @@ class FogTopology:
             port=self.controller_port
         )
         
-        # Create switches
-        info('*** Creating SDN Switches\n')
+        # Create SDN switch (single switch as per requirements)
+        info('*** Creating SDN Switch\n')
         s1 = self.net.addSwitch('s1', cls=OVSSwitch, protocols='OpenFlow13')
-        s2 = self.net.addSwitch('s2', cls=OVSSwitch, protocols='OpenFlow13')
-        s3 = self.net.addSwitch('s3', cls=OVSSwitch, protocols='OpenFlow13')
         
-        # Create hosts (traffic generators)
+        # Create hosts (traffic generators) - multiple hosts
         info('*** Creating Hosts\n')
         h1 = self.net.addHost('h1', ip='10.0.0.1/24')
         h2 = self.net.addHost('h2', ip='10.0.0.2/24')
         h3 = self.net.addHost('h3', ip='10.0.0.3/24')
         h4 = self.net.addHost('h4', ip='10.0.0.4/24')
         
-        # Create Fog nodes (with additional capabilities)
-        info('*** Creating Fog Nodes\n')
+        # Create Fog node (single Fog node as per requirements)
+        info('*** Creating Fog Node\n')
         fog1 = self.net.addHost('fog1', ip='10.0.0.10/24')
-        fog2 = self.net.addHost('fog2', ip='10.0.0.11/24')
         
         # Create links
         info('*** Creating Links\n')
-        # Core switch connections
-        self.net.addLink(s1, s2, bw=1000, delay='1ms')
-        self.net.addLink(s2, s3, bw=1000, delay='1ms')
-        
-        # Host connections to switches
+        # Host connections to SDN switch
         self.net.addLink(h1, s1, bw=100, delay='2ms')
         self.net.addLink(h2, s1, bw=100, delay='2ms')
-        self.net.addLink(h3, s2, bw=100, delay='2ms')
-        self.net.addLink(h4, s3, bw=100, delay='2ms')
+        self.net.addLink(h3, s1, bw=100, delay='2ms')
+        self.net.addLink(h4, s1, bw=100, delay='2ms')
         
-        # Fog node connections
+        # Fog node connection to SDN switch
         self.net.addLink(fog1, s1, bw=1000, delay='1ms')
-        self.net.addLink(fog2, s3, bw=1000, delay='1ms')
         
         return self.net
     
@@ -120,21 +112,24 @@ class FogTopology:
         """Generate normal background traffic"""
         info('*** Starting Normal Traffic Generation\n')
         
-        h1, h2, h3, h4 = self.net.get('h1', 'h2', 'h3', 'h4')
-        
-        # Start iperf servers
-        h2.cmd('iperf3 -s -D')
-        h3.cmd('iperf3 -s -D')
-        h4.cmd('iperf3 -s -D')
-        
-        time.sleep(1)
-        
-        # Start periodic traffic
-        h1.cmd('while true; do iperf3 -c 10.0.0.2 -t 5 -b 10M; sleep 10; done &')
-        h1.cmd('while true; do ping -c 5 10.0.0.3; sleep 15; done &')
-        h2.cmd('while true; do curl -s http://10.0.0.3:80 > /dev/null 2>&1; sleep 20; done &')
-        
-        info('*** Normal Traffic Generation Started\n')
+        try:
+            h1, h2, h3, h4 = self.net.get('h1', 'h2', 'h3', 'h4')
+            
+            # Start iperf servers
+            h2.cmd('iperf3 -s -D > /dev/null 2>&1 &')
+            h3.cmd('iperf3 -s -D > /dev/null 2>&1 &')
+            h4.cmd('iperf3 -s -D > /dev/null 2>&1 &')
+            
+            time.sleep(1)
+            
+            # Start periodic traffic
+            h1.cmd('while true; do iperf3 -c 10.0.0.2 -t 5 -b 10M > /dev/null 2>&1; sleep 10; done &')
+            h1.cmd('while true; do ping -c 5 10.0.0.3 > /dev/null 2>&1; sleep 15; done &')
+            h2.cmd('while true; do ping -c 3 10.0.0.4 > /dev/null 2>&1; sleep 20; done &')
+            
+            info('*** Normal Traffic Generation Started\n')
+        except Exception as e:
+            info(f'*** Warning: Could not start all traffic generators: {e}\n')
     
     def generate_anomalous_traffic(self, anomaly_type='scan'):
         """Generate anomalous traffic patterns
@@ -144,23 +139,26 @@ class FogTopology:
         """
         info(f'*** Generating Anomalous Traffic: {anomaly_type}\n')
         
-        h1 = self.net.get('h1')
-        
-        if anomaly_type == 'scan':
-            # Port scanning
-            info('*** Starting Port Scan Attack\n')
-            h1.cmd('nmap -sS -p 1-1000 10.0.0.2-4 > /dev/null 2>&1 &')
+        try:
+            h1 = self.net.get('h1')
             
-        elif anomaly_type == 'flood':
-            # TCP/UDP flood
-            info('*** Starting Flood Attack\n')
-            h1.cmd('hping3 -S -p 80 --flood 10.0.0.2 > /dev/null 2>&1 &')
-            h1.cmd('hping3 --udp -p 53 --flood 10.0.0.3 > /dev/null 2>&1 &')
-            
-        elif anomaly_type == 'burst':
-            # Burst traffic
-            info('*** Starting Burst Traffic\n')
-            h1.cmd('for i in {1..100}; do iperf3 -c 10.0.0.2 -t 0.1 -b 100M; done &')
+            if anomaly_type == 'scan':
+                # Port scanning
+                info('*** Starting Port Scan Attack\n')
+                h1.cmd('nmap -sS -p 1-1000 10.0.0.2-4 > /dev/null 2>&1 &')
+                
+            elif anomaly_type == 'flood':
+                # TCP/UDP flood
+                info('*** Starting Flood Attack\n')
+                h1.cmd('hping3 -S -p 80 --flood 10.0.0.2 > /dev/null 2>&1 &')
+                h1.cmd('hping3 --udp -p 53 --flood 10.0.0.3 > /dev/null 2>&1 &')
+                
+            elif anomaly_type == 'burst':
+                # Burst traffic
+                info('*** Starting Burst Traffic\n')
+                h1.cmd('for i in {1..100}; do iperf3 -c 10.0.0.2 -t 0.1 -b 100M > /dev/null 2>&1; done &')
+        except Exception as e:
+            info(f'*** Warning: Could not generate anomalous traffic: {e}\n')
     
     def stop_network(self):
         """Stop the network"""
